@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PSLV feasibility calculator</title>
+<meta name="claude:search" content="A calculator that checks whether a satellite can be launched on India's PSLV rocket. Enter the satellite mass and target orbit (altitude, apogee, inclination or sun-synchronous) and it shows the payload capacity, margin and a go, marginal or no-go verdict for each PSLV variant on horizontal gauges. A launch vehicle performance or payload capacity checker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#f6f6f7,#1d1f22);--ink:light-dark(#111214,#ececee);--mute:light-dark(#5b5f66,#9aa0a8);--rule:light-dark(#c9ccd1,#33363b);--track:light-dark(#d6d8dc,#2a2d31);--acc:#ff4f00;--go:light-dark(#1f7a3a,#4cc46f);--mid:light-dark(#9a6a00,#f2b233);--no:light-dark(#b42318,#ff6b5e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:500;font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 8px;letter-spacing:-.01em}
+h2{font-weight:500;font-size:20px;margin:0 0 12px}
+p{margin:0 0 12px;max-width:70ch}
+.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header p{font-size:17px}
+</style>
+<header class="band"><div class="wrap">
+<h1>Will it fly on PSLV?</h1>
+<p class="mute">Enter a satellite's mass and target orbit. The gauges show what each PSLV variant can carry there, fitted to ISRO's published capacities and checked against 46 past flights.</p>
+</div></header>
+
+<style>
+.readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.ro{border-top:2px solid var(--ink);padding-top:8px}
+.ro b{display:block;font-size:clamp(24px,3.2vw,34px);font-weight:500;line-height:1.1}
+.ro span{font-size:13px;color:var(--mute)}
+.gauge{display:grid;grid-template-columns:76px minmax(0,1fr) 128px;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--rule)}
+.gauge:first-of-type{border-top:1px solid var(--rule)}
+.vn{font-weight:700;font-size:17px}
+.vn small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.bar{position:relative;height:34px;background:var(--track);border-radius:3px}
+.fill{position:absolute;inset:0 auto 0 0;background:var(--ink);opacity:.82;border-radius:3px;transition:width .25s}
+.zone{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,transparent 0 5px,light-dark(rgba(0,0,0,.18),rgba(255,255,255,.22)) 5px 7px)}
+.cap{position:absolute;top:50%;transform:translateY(-50%);left:8px;color:var(--bg);font-size:13px;font-weight:500;white-space:nowrap}
+.ptr{position:absolute;top:-6px;bottom:-6px;width:3px;margin-left:-1.5px;background:var(--acc);transition:left .25s}
+.ptr::after{content:"";position:absolute;top:-6px;left:-5px;border:6.5px solid transparent;border-top-color:var(--acc)}
+.verdict{font-weight:700;font-size:16px}
+.verdict small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.GO{color:var(--go)}.MARGINAL{color:var(--mid)}.NOGO{color:var(--no)}
+.scale{display:grid;grid-template-columns:76px minmax(0,1fr) 128px;gap:12px;font-size:13px;color:var(--mute);margin-top:6px}
+.ticks{display:flex;justify-content:space-between}
+.proof{font-size:13px;color:var(--mute);margin-top:12px}
+@media(max-width:560px){.gauge,.scale{grid-template-columns:56px minmax(0,1fr)}.verdict{grid-column:2}.scale>div:last-child{display:none}}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+<div class="readout">
+  <div class="ro"><b id="rMass">–</b><span>Satellite mass</span></div>
+  <div class="ro"><b id="rOrbit">–</b><span id="rOrbitL">Target orbit</span></div>
+  <div class="ro"><b id="rDv">–</b><span>Velocity needed from Sriharikota</span></div>
+  <div class="ro"><b id="rBest">–</b><span>Smallest variant that works</span></div>
+</div>
+<div id="gauges"></div>
+<div class="scale"><div></div><div class="ticks" id="ticks"></div><div></div></div>
+<p class="proof" id="proof"></p>
+</div></section>
+
+<style>
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px 20px;align-items:end}
+label{display:block;font-size:14px;color:var(--mute);margin-bottom:6px}
+input[type=number]{width:100%;font:16px Geist,system-ui,sans-serif;padding:10px 12px;min-height:44px;border:1px solid var(--rule);border-radius:4px;background:var(--card);color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input:disabled{opacity:.55}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:16px;color:var(--ink);margin:0;cursor:pointer}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+button{font:500 15px Geist,system-ui,sans-serif;min-height:44px;padding:0 14px;border-radius:4px;border:1px solid var(--rule);background:var(--card);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+.controls{background:var(--card);border-block:1px solid var(--rule)}
+</style>
+<section class="band controls"><div class="wrap">
+<h2>Satellite and orbit</h2>
+<form id="f" onsubmit="return false">
+  <div><label for="mass">Total mass on the flight (kg)</label><input id="mass" type="number" min="1" step="1" value="1500"></div>
+  <div><label for="per">Perigee altitude (km)</label><input id="per" type="number" min="150" step="1" value="500"></div>
+  <div><label for="apo">Apogee altitude (km)</label><input id="apo" type="number" min="150" step="1" value="500"></div>
+  <div><label for="inc">Inclination (°)</label><input id="inc" type="number" min="0" max="180" step="0.1" value="97.4"></div>
+  <div><label class="chk" for="sso"><input id="sso" type="checkbox" checked> Sun-synchronous (set inclination for me)</label></div>
+</form>
+<div class="presets" id="presets"></div>
+<p class="mute" style="font-size:14px;margin-top:16px">For a rideshare, enter everything on the flight, not just your satellite. Altitudes are above the equatorial radius.</p>
+</div></section>
+
+<style>
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px}
+.notes h3{font-size:16px;font-weight:700;margin:0 0 6px}
+.notes p{font-size:15px;color:var(--mute)}
+</style>
+<section class="band"><div class="wrap">
+<h2>How the verdict is made</h2>
+<div class="notes">
+  <div><h3>One number per orbit</h3><p>The orbit becomes the velocity the rocket must supply: the energy to reach it, minus Earth's spin, plus a penalty for inclinations below Sriharikota's 13.7° latitude.</p></div>
+  <div><h3>Fitted capacity curves</h3><p>Capacity falls exponentially with that velocity. Sun-synchronous orbits get their own curve because the steering south from Sriharikota costs about a third of the payload.</p></div>
+  <div><h3>Thresholds</h3><p>Go: under 90% of capacity. Marginal: 90–105%, or a past flight of that variant carried as much to an orbit at least as hard. No-go: over 105%.</p></div>
+  <div><h3>What it doesn't check</h3><p>Fairing size, vibration and acoustic loads, adapter mass and range safety. DL and QL rest on one published figure each; orbits below 13.7° use a rough penalty. A screening tool, not a launch contract.</p></div>
+</div>
+</div></section>
+
+<script>
+{
+const MU=398600.4418,RE=6378.137,LAT=13.72,VROT=0.4651,C=2.0442362147895325;
+const K={XL_pro:158136.96,XL_sso:102061.37,CA_pro:87391.48,CA_sso:59123.36,DL_sso:72932.35,QL_sso:88365.92,DL_pro:108296.21,QL_pro:131213.31};
+const V=[["CA","Core alone, 0 strap-ons"],["DL","2 strap-ons"],["QL","4 strap-ons"],["XL","6 strap-ons"]];
+const H=[["C8","CA",537,8.2069,0],["C10","CA",295,7.8443,0],["C9","CA",823,8.3198,1],["C11","XL",1380,9.6948,0],["C12","CA",340,7.8621,0],["C14","CA",978,8.3635,1],["C15","CA",819.5,8.3171,1],["C17","XL",1410,9.6363,0],["C18","CA",1047,7.928,0],["C19","XL",1858,8.2385,1],["C21","CA",727,8.3319,1],["C20","CA",666.5,8.3963,1],["C22","XL",1425,9.6234,0],["C25","XL",1350,9.7172,0],["C26","XL",1425.4,9.6269,0],["C27","XL",1425,9.6269,0],["C28","XL",1440,8.3259,1],["C30","XL",1631,8.1154,0],["C29","CA",617.4,7.7639,0],["C31","XL",1425,9.6269,0],["C32","XL",1425,9.6269,0],["C33","XL",1425,9.6269,0],["C34","XL",1288,8.2503,1],["C35","XL",675,8.3635,1],["C36","XL",1235,8.4123,1],["C37","XL",1377,8.2503,1],["C38","XL",955,8.2503,1],["C41","XL",1425,9.6269,0],["C42","CA",889,8.2922,1],["C43","CA",641.5,8.3204,1],["C46","CA",615,7.8442,0],["C52","XL",1736.2,8.2633,1],["C53","CA",522.8,7.9189,0],["C54","XL",1171.2,8.3745,1],["C55","CA",757,7.9268,0],["C57","XL",1480.7,9.5834,0],["C59","XL",550,10.4469,0],["C60","CA",440,7.9054,0]];
+const P=[["SSO 500 km",{per:500,apo:500,sso:1}],["SSO 750 km",{per:750,apo:750,sso:1}],["LEO 550 km, 37°",{per:550,apo:550,inc:37,sso:0}],["Near-equatorial 600 km, 6°",{per:600,apo:600,inc:6,sso:0}],["Sub-GTO 284 × 20,650 km",{per:284,apo:20650,inc:19.2,sso:0}],["HEO 600 × 60,000 km, 59°",{per:600,apo:60000,inc:59,sso:0}]];
+const $=id=>document.getElementById(id);
+const rad=d=>d*Math.PI/180, deg=r=>r*180/Math.PI;
+const ssoInc=h=>{const a=RE+h,n=Math.sqrt(MU/a**3),rate=2*Math.PI/(365.2422*86400);return deg(Math.acos(-rate/(1.5*n*1.08262668e-3*(RE/a)**2)))};
+function dv(p,ap,i){
+  const a=RE+(p+ap)/2, ve=Math.sqrt(2*((-MU/(2*a))-(-MU/RE)));
+  const ie=i<90?Math.max(i,LAT):i, rot=VROT*Math.cos(rad(ie));
+  const pen=i<LAT?0.3*Math.sqrt(MU/(RE+p))*rad(LAT-i):0;
+  return ve-rot+pen;
+}
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+$('presets').innerHTML=P.map((p,k)=>`<button type="button" data-k="${k}">${p[0]}</button>`).join('');
+function load(){try{return JSON.parse(localStorage.getItem('pslvcalc')||'null')}catch(e){return null}}
+function save(s){try{localStorage.setItem('pslvcalc',JSON.stringify(s))}catch(e){}}
+function set(s){for(const k of['mass','per','apo','inc'])if(s[k]!=null)$(k).value=s[k];if(s.sso!=null)$('sso').checked=!!s.sso}
+function run(){
+  const m=+$('mass').value||0, p=Math.max(+$('per').value||0,150);
+  let ap=+$('apo').value||p; if(ap<p){ap=p}
+  const sso=$('sso').checked; $('inc').disabled=sso;
+  let i=sso?ssoInc((p+ap)/2):+$('inc').value; if(sso)$('inc').value=i.toFixed(2);
+  if(sso&&ap>6000){$('sso').checked=false;return run()}
+  const d=dv(p,ap,i), reg=i>=90?'sso':'pro';
+  const rows=V.map(([v,desc])=>{
+    const cap=K[v+'_'+reg]*Math.exp(-d/C), r=m/cap;
+    const proof=H.filter(h=>h[1]===v&&(!!h[4])===(i>=90)&&h[3]>=d-0.01&&h[2]>=m).map(h=>h[0]);
+    const vd=r<=0.9?'GO':(r<=1.05||proof.length)?'MARGINAL':'NO-GO';
+    return {v,desc,cap,r,proof,vd};
+  });
+  const max=Math.max(m*1.15,...rows.map(r=>r.cap))*1.05;
+  const step=max>3000?1000:max>1200?500:max>600?200:100;
+  const t=[];for(let x=0;x<=max;x+=step)t.push(`<span>${fmt(x)}</span>`);$('ticks').innerHTML=t.join('');
+  $('gauges').innerHTML=rows.map(r=>`<div class="gauge">
+    <div class="vn">${r.v}<small>${r.desc}</small></div>
+    <div class="bar" role="img" aria-label="PSLV-${r.v} capacity ${fmt(r.cap)} kg, satellite ${fmt(m)} kg">
+      <div class="fill" style="width:${r.cap/max*100}%"></div>
+      <div class="zone" style="left:${r.cap*.9/max*100}%;width:${r.cap*.15/max*100}%"></div>
+      <span class="cap">${fmt(r.cap)} kg</span>
+      <div class="ptr" style="left:${Math.min(m/max*100,100)}%"></div>
+    </div>
+    <div class="verdict ${r.vd.replace('-','')}">${r.vd==='NO-GO'?'No-go':r.vd==='GO'?'Go':'Marginal'}<small>${r.r<=1?fmt((1-r.r)*100)+'% spare':fmt((r.r-1)*100)+'% over'}</small></div></div>`).join('');
+  const best=rows.find(r=>r.vd==='GO')||rows.find(r=>r.vd==='MARGINAL');
+  $('rMass').textContent=fmt(m)+' kg';
+  $('rOrbit').textContent=p===ap?`${fmt(p)} km`:`${fmt(p)} × ${fmt(ap)} km`;
+  $('rOrbitL').textContent=`Target orbit, ${i.toFixed(1)}°${sso?' sun-synchronous':''}`;
+  $('rDv').textContent=d.toFixed(2)+' km/s';
+  $('rBest').textContent=best?'PSLV-'+best.v:'None';
+  $('rBest').className=best?(best.vd==='GO'?'GO':'MARGINAL'):'NOGO';
+  const notes=[];
+  rows.forEach(r=>{if(r.proof.length)notes.push(`PSLV-${r.v} has already carried this much to an orbit at least as hard (${r.proof.slice(0,3).join(', ')}).`)});
+  if(i<LAT)notes.push('Inclination is below Sriharikota’s latitude, so the dog-leg penalty is a rough estimate.');
+  if(ap>40000)notes.push('This orbit is beyond the published capacity figures, so the result is an extrapolation.');
+  notes.push('Orange marker: your mass. Hatched band: 90–105% of capacity. Both PSLV flights in 2025–26 failed at the third stage; whether it is flying again is a separate question.');
+  $('proof').textContent=notes.join(' ');
+  save({mass:$('mass').value,per:$('per').value,apo:$('apo').value,inc:$('inc').value,sso:$('sso').checked?1:0});
+}
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const s=P[+b.dataset.k][1];set({...s,inc:s.inc});run()});
+$('f').addEventListener('input',e=>{if(e.target.id==='per'&&$('sso').checked)$('apo').value=$('per').value;run()});
+const s=load(); if(s)set(s);
+run();
+}
+</script>
+</body>
+</html>
